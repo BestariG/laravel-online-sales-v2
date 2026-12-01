@@ -38,7 +38,6 @@ class CheckoutController extends Controller
             $subtotal = 0;
             $preparedItems = [];
 
-            // Gabungkan quantity jika product_id yang sama dikirim berulang
             $groupedQty = [];
             foreach ($data['items'] as $item) {
                 $pid = (int) $item['product_id'];
@@ -68,7 +67,6 @@ class CheckoutController extends Controller
                 $lineSubtotal = $unitPrice * $qty;
                 $subtotal += $lineSubtotal;
 
-                // Kurangi stok produk
                 $product->update([
                     $stockCol => $currentStock - $qty,
                 ]);
@@ -95,6 +93,12 @@ class CheckoutController extends Controller
                 'total_amount' => $totalAmount,
             ];
 
+            if (Schema::hasColumn($orderTable, 'grand_total')) {
+                $orderAttributes['grand_total'] = $totalAmount;
+            }
+            if (Schema::hasColumn($orderTable, 'ordered_at')) {
+                $orderAttributes['ordered_at'] = now();
+            }
             if (Schema::hasColumn($orderTable, 'order_number')) {
                 $orderAttributes['order_number'] = 'ORD-' . now()->format('Ymd') . '-' . strtoupper(Str::random(6));
             }
@@ -126,7 +130,10 @@ class CheckoutController extends Controller
                 $orderAttributes['recipient_name'] = $data['recipient_name'] ?? $user->name;
             }
             if (Schema::hasColumn($orderTable, 'recipient_phone')) {
-                $orderAttributes['recipient_phone'] = $data['recipient_phone'] ?? ($user->phone ?? null);
+                $orderAttributes['recipient_phone'] = $data['recipient_phone'] ?? ($data['phone'] ?? ($user->phone ?? null));
+            }
+            if (Schema::hasColumn($orderTable, 'phone')) {
+                $orderAttributes['phone'] = $data['phone'] ?? ($data['recipient_phone'] ?? ($user->phone ?? '080000000000'));
             }
             if (Schema::hasColumn($orderTable, 'notes')) {
                 $orderAttributes['notes'] = $data['notes'] ?? null;
@@ -135,7 +142,6 @@ class CheckoutController extends Controller
             /** @var Order $order */
             $order = Order::query()->create($orderAttributes);
 
-            // Simpan item pesanan sesuai relasi & nama tabel item yang ada
             if (method_exists($order, 'items')) {
                 foreach ($preparedItems as $row) {
                     $itemTable = $order->items()->getRelated()->getTable();
